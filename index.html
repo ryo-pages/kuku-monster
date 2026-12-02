@@ -806,6 +806,17 @@
       } else {
         document.getElementById('body-bg').className = `bg-theme-${userData.currentLine}`;
         currentStage = getStage(userData.eggScore);
+
+        // 進化済みの段階が図鑑に未登録なら自動登録（途中離脱・再読み込み対策）
+        let unlockedMissing = false;
+        for (let s = 0; s <= currentStage; s++) {
+          if (!userData.unlockedMonsters.includes(`${userData.currentLine}-${s}`)) {
+            unlockMonster(userData.currentLine, s);
+            unlockedMissing = true;
+          }
+        }
+        if (unlockedMissing) saveData();
+
         const m = monsterLines[userData.currentLine][currentStage];
         document.getElementById('home-image').src = m.image;
         document.getElementById('home-name').innerHTML = m.name;
@@ -1124,7 +1135,6 @@
       stopTimer();
       isAnswering = true;
 
-      // 60秒チャレンジ中に進化条件を満たしていた場合は、戻る際に進化させる
       if (gameType === 'time60' && userData.unlockedMonsters.length < 40) {
         let newStage = getStage(userData.eggScore);
         if (newStage > currentStage) pendingEvoAfterClear = true;
