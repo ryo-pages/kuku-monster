@@ -73,10 +73,18 @@
     .medal-icon { position: absolute; top: -12px; left: -10px; font-size: 1.8em; z-index: 10; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.3)); }
     .best-sub { display: block; font-size: 0.65em; font-weight: normal; margin-top: 4px; opacity: 0.95; }
 
-    /* タイマー表示 */
+    /* ライフ・タイマー表示 */
+    .game-sub-bar {
+      display: flex; justify-content: center; align-items: center; gap: 12px;
+      flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .life-bar {
+      background: #fff0f3; border: 2px solid #ffb8c6; border-radius: 12px;
+      padding: 4px 12px; font-size: 1.3em; letter-spacing: 3px;
+    }
     .timer-bar {
-      background: #2f3542; color: #fff; font-size: 1.4em; font-weight: bold;
-      padding: 6px 15px; border-radius: 12px; margin-bottom: 10px;
+      background: #2f3542; color: #fff; font-size: 1.3em; font-weight: bold;
+      padding: 6px 15px; border-radius: 12px;
       display: inline-block; min-width: 140px; letter-spacing: 1px;
     }
     .timer-danger { background: #ff4757; animation: pulse 0.5s infinite alternate; }
@@ -369,13 +377,16 @@
         <div style="color: #555;" id="question-counter">問題: 1/9</div>
         <div class="correct-badge">るいけい：<span id="score-text">0</span>問</div>
       </div>
-      <div id="timer-display" class="timer-bar hidden">⏱ 0.0びょう</div>
+      <div class="game-sub-bar">
+        <div id="life-display" class="life-bar">❤️❤️❤️❤️❤️</div>
+        <div id="timer-display" class="timer-bar hidden">⏱ 0.0びょう</div>
+      </div>
       <div class="warning-text hidden" id="grind-warning">※クリアずみの モードは ポイントが ふえないよ</div>
       <div class="question-area" id="question-text"></div>
       <div class="options-grid" id="options-container"></div>
     </div>
 
-    <!-- 3.5 クリア画面 -->
+    <!-- 3.5 クリア・ゲームオーバー画面 -->
     <div id="clear-screen" class="hidden" style="padding: 30px 20px;">
       <h1 id="clear-title" style="color: #ff9f43; font-size: 2.8em;">クリア！！</h1>
       <h2 id="clear-subtitle">よくがんばったね！</h2>
@@ -610,6 +621,7 @@
     ];
 
     const THRESHOLDS = [0, 20, 50, 90];
+    const MAX_LIVES = 5;
 
     // === 状態管理 ===
     let userData = {
@@ -630,6 +642,7 @@
     let currentStage = 0;
     let canEarnPoint = true;
     let selectedForPartner = null;
+    let currentLives = MAX_LIVES;
 
     // タイマー管理用
     let timerInterval = null;
@@ -922,7 +935,12 @@
     function showResetModal() { document.getElementById('reset-modal').classList.remove('hidden'); }
     function doReset() { try { localStorage.removeItem('kukuIkuseiData_v7'); } catch(e){} location.reload(); }
 
-    // === タイマー制御 ===
+    // === タイマー＆ライフ制御 ===
+    function updateLifeUI() {
+      const hearts = '❤️'.repeat(Math.max(0, currentLives)) + '🖤'.repeat(Math.max(0, MAX_LIVES - currentLives));
+      document.getElementById('life-display').textContent = hearts;
+    }
+
     function startTimer(mode) {
       stopTimer();
       timerElapsedMs = 0;
@@ -1030,6 +1048,9 @@
 
     function startGame() {
       showScreen('game-screen');
+      currentLives = MAX_LIVES;
+      updateLifeUI();
+
       const warningText = document.getElementById('grind-warning');
       warningText.classList.toggle('hidden', canEarnPoint);
 
@@ -1099,6 +1120,25 @@
       });
     }
 
+    function triggerGameOver() {
+      stopTimer();
+      isAnswering = true;
+
+      // 60秒チャレンジ中に進化条件を満たしていた場合は、戻る際に進化させる
+      if (gameType === 'time60' && userData.unlockedMonsters.length < 40) {
+        let newStage = getStage(userData.eggScore);
+        if (newStage > currentStage) pendingEvoAfterClear = true;
+      }
+      saveData();
+
+      const clearTitle = document.getElementById('clear-title');
+      clearTitle.textContent = 'ゲームオーバー…';
+      clearTitle.style.color = '#d63031';
+      document.getElementById('clear-subtitle').textContent = '5かい まちがえてしまったよ。よく かんがえて もういちど！';
+      document.getElementById('clear-result-box').classList.add('hidden');
+      showScreen('clear-screen');
+    }
+
     function finishNormalGame() {
       const clearTitle = document.getElementById('clear-title');
       const clearSub = document.getElementById('clear-subtitle');
@@ -1108,6 +1148,7 @@
       const resultBest = document.getElementById('clear-result-best');
 
       clearTitle.textContent = 'クリア！！';
+      clearTitle.style.color = '#ff9f43';
       clearSub.textContent = 'よくがんばったね！';
 
       if (gameType === 'dan') {
@@ -1158,7 +1199,9 @@
       }
       saveData();
 
-      document.getElementById('clear-title').textContent = 'タイムアップ！！';
+      const clearTitle = document.getElementById('clear-title');
+      clearTitle.textContent = 'タイムアップ！！';
+      clearTitle.style.color = '#ff9f43';
       document.getElementById('clear-subtitle').textContent = '60びょう チャレンジ しゅうりょう！';
       document.getElementById('clear-result-box').classList.remove('hidden');
       document.getElementById('clear-result-main').textContent = `${time60CorrectCount} もん せいかい！`;
@@ -1218,7 +1261,14 @@
       } else {
         playSound('wrong');
         showFeedback('✕', 'wrong-anim');
-        setTimeout(() => { isAnswering = false; }, 500);
+        currentLives--;
+        updateLifeUI();
+
+        if (currentLives <= 0) {
+          setTimeout(triggerGameOver, 500);
+        } else {
+          setTimeout(() => { isAnswering = false; }, 500);
+        }
       }
     }
 
@@ -1471,11 +1521,9 @@
           battleFinished = true;
           setTimeout(() => finishBattle(player), 500);
         } else {
-          // 自分の問題だけを更新する
           setTimeout(() => nextBattleQuestionFor(player), 300);
         }
       } else {
-        // お手つき：自分に5ダメージ（誤タップ連打防止で0.4秒だけロック）
         battlePlayerLocked[player] = true;
         playSound('wrong');
         battleHP[player] = Math.max(0, battleHP[player] - 5);
